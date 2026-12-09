@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -18,7 +18,6 @@ import TableHead from '@mui/material/TableHead';
 import TablePagination from '@mui/material/TablePagination';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
-import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
@@ -34,15 +33,63 @@ import { useExpenseEditor } from '../context/ExpenseEditorContext.jsx';
 import { useNotify } from '../context/NotifyContext.jsx';
 import { CategoryAvatar, CategoryChip } from '../categories.jsx';
 import { formatDate, formatMoney, monthLabel, plural, recentMonths } from '../format.js';
+import { useCategories, useExpenses } from '../queries.js';
 import PageHeader from '../components/PageHeader.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 
 const FILTERS = ['month', 'category_id', 'search'];
 const PAGE_SIZES = [10, 15, 25, 50];
 const MONTHS = recentMonths(24);
+// Built once: the month menu never changes
+const MONTH_ITEMS = MONTHS.map((m) => <MenuItem key={m} value={m}>{monthLabel(m)}</MenuItem>);
+
+// Responsive columns, styled once for the whole table rather than per cell
+const TABLE_SX = (theme) => ({
+    minWidth: { md: 720 },
+    '& .col-md': { [theme.breakpoints.down('md')]: { display: 'none' } },
+    '& .col-sm': { [theme.breakpoints.down('sm')]: { display: 'none' } },
+    '& .only-xs': { [theme.breakpoints.up('sm')]: { display: 'none' } },
+    '& tbody tr': { cursor: 'pointer' },
+    '& tbody tr:last-child td': { border: 0 },
+    '& .amount': { fontWeight: 600, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' },
+    '& .date': { whiteSpace: 'nowrap', color: 'text.secondary' },
+    '& .notes': { maxWidth: { xs: 180, sm: 280, lg: 420 } },
+});
+
+/** One table row. Memoised, so a background refresh only re-renders rows whose data changed. */
+const ExpenseRow = memo(function ExpenseRow({ expense, onEdit, onDelete }) {
+    const category = expense.category?.name;
+    return (
+        <TableRow hover onClick={() => onEdit(expense)}>
+            <TableCell>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.75, minWidth: 0 }}>
+                    <CategoryAvatar name={category} size={38} />
+                    <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="subtitle2" noWrap>{expense.title}</Typography>
+                        <Typography variant="body2" color="text.secondary" noWrap className="notes">
+                            <span className="only-xs">{formatDate(expense.spent_on)}{expense.notes ? ' · ' : ''}</span>
+                            {expense.notes}
+                        </Typography>
+                    </Box>
+                </Box>
+            </TableCell>
+            <TableCell className="col-md"><CategoryChip name={category} /></TableCell>
+            <TableCell className="col-sm date">{formatDate(expense.spent_on)}</TableCell>
+            <TableCell align="right" className="amount">{formatMoney(expense.amount)}</TableCell>
+            <TableCell align="right" className="col-md" sx={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                <IconButton size="small" title="Edit" aria-label="Edit" onClick={() => onEdit(expense)}>
+                    <EditRoundedIcon fontSize="small" />
+                </IconButton>
+                <IconButton size="small" color="error" title="Delete" aria-label="Delete" onClick={() => onDelete(expense)}>
+                    <DeleteOutlineRoundedIcon fontSize="small" />
+                </IconButton>
+            </TableCell>
+        </TableRow>
+    );
+});
 
 export default function Expenses() {
-    const { openNew, openEdit, remove, version } = useExpenseEditor();
+    const { openNew, openEdit, remove } = useExpenseEditor();
     const notify = useNotify();
     const [searchParams, setSearchParams] = useSearchParams();
     const query = searchParams.toString();
@@ -55,10 +102,20 @@ export default function Expenses() {
     const hasFilters = Object.keys(filters).length > 0;
 
     const [search, setSearch] = useState(filters.search ?? '');
-    const [categories, setCategories] = useState([]);
-    const [result, setResult] = useState(null);
-    const [loading, setLoading] = useState(true);
     const [exporting, setExporting] = useState(false);
+
+    // Cached results show instantly and refresh in the background. When the page or
+    // filters change, the previous rows stay visible (with a progress bar) until the new ones arrive.
+    const { data: result, isFetching, isPlaceholderData, isError, refetch } = useExpenses(query);
+    const { data: categories = [] } = useCategories();
+    const loading = isFetching && isPlaceholderData;
+
+    const categoryItems = useMemo(() => categories.map((c) => (
+        <MenuItem key={c.id} value={String(c.id)}>
+            <ListItemIcon sx={{ minWidth: 36 }}><CategoryAvatar name={c.name} size={24} /></ListItemIcon>
+            {c.name}
+        </MenuItem>
+    )), [categories]);
 
     /** Change some URL params; any filter change goes back to page 1 */
     const update = (changes, { keepPage = false } = {}) => {
@@ -68,24 +125,12 @@ export default function Expenses() {
         setSearchParams(next);
     };
 
+    // If a delete emptied the last page, step back one
     useEffect(() => {
-        let cancelled = false;
-        setLoading(true);
-        api.get(`/expenses?${query}`)
-            .then(({ data }) => {
-                if (cancelled) return;
-                // If a delete emptied the last page, step back one
-                if (data.data.length === 0 && data.meta.current_page > 1) update({ page: data.meta.last_page }, { keepPage: true });
-                else setResult(data);
-            })
-            .catch((error) => notify(errorMessage(error), 'error'))
-            .finally(() => !cancelled && setLoading(false));
-        return () => { cancelled = true; };
-    }, [query, version]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    useEffect(() => {
-        api.get('/categories').then(({ data }) => setCategories(data.data));
-    }, [version]);
+        if (result && !isPlaceholderData && result.data.length === 0 && result.meta.current_page > 1) {
+            update({ page: result.meta.last_page }, { keepPage: true });
+        }
+    }, [result, isPlaceholderData]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Search as you type, after a short pause
     useEffect(() => {
@@ -137,7 +182,7 @@ export default function Expenses() {
             />
 
             <Card sx={{ position: 'relative' }}>
-                {loading && result && <LinearProgress sx={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, borderRadius: 0 }} />}
+                {loading && <LinearProgress sx={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, borderRadius: 0 }} />}
 
                 {/* Filters */}
                 <Box sx={{ p: 2, display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '2fr 1fr 1fr auto' }, alignItems: 'center' }}>
@@ -158,16 +203,11 @@ export default function Expenses() {
                     />
                     <TextField select size="small" label="Month" slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }} value={filters.month ?? ''} onChange={(e) => update({ month: e.target.value })}>
                         <MenuItem value="">All time</MenuItem>
-                        {MONTHS.map((m) => <MenuItem key={m} value={m}>{monthLabel(m)}</MenuItem>)}
+                        {MONTH_ITEMS}
                     </TextField>
                     <TextField select size="small" label="Category" slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }} value={filters.category_id ?? ''} onChange={(e) => update({ category_id: e.target.value })}>
                         <MenuItem value="">All categories</MenuItem>
-                        {categories.map((c) => (
-                            <MenuItem key={c.id} value={String(c.id)}>
-                                <ListItemIcon sx={{ minWidth: 36 }}><CategoryAvatar name={c.name} size={24} /></ListItemIcon>
-                                {c.name}
-                            </MenuItem>
-                        ))}
+                        {categoryItems}
                     </TextField>
                     <Button color="inherit" startIcon={<FilterAltOffRoundedIcon />} disabled={!hasFilters}
                             onClick={() => setSearchParams(perPage !== 15 ? { per_page: perPage } : {})}>
@@ -191,7 +231,11 @@ export default function Expenses() {
                 </Box>
 
                 {/* Table */}
-                {!result ? (
+                {!result && isError ? (
+                    <EmptyState icon={SearchOffRoundedIcon} title="Couldn't load your expenses"
+                                description="Check your connection and try again."
+                                action={<Button variant="contained" onClick={() => refetch()}>Try again</Button>} />
+                ) : !result ? (
                     <Box sx={{ px: 2, pb: 2 }}>{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} height={60} />)}</Box>
                 ) : rows.length === 0 ? (
                     hasFilters ? (
@@ -206,50 +250,19 @@ export default function Expenses() {
                 ) : (
                     <>
                         <TableContainer>
-                            <Table sx={{ minWidth: { md: 720 } }}>
+                            <Table sx={TABLE_SX}>
                                 <TableHead>
                                     <TableRow>
                                         <TableCell>Expense</TableCell>
-                                        <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>Category</TableCell>
-                                        <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Date</TableCell>
+                                        <TableCell className="col-md">Category</TableCell>
+                                        <TableCell className="col-sm">Date</TableCell>
                                         <TableCell align="right">Amount</TableCell>
-                                        <TableCell align="right" sx={{ display: { xs: 'none', md: 'table-cell' }, width: 110 }} />
+                                        <TableCell className="col-md" sx={{ width: 110 }} />
                                     </TableRow>
                                 </TableHead>
                                 <TableBody>
                                     {rows.map((expense) => (
-                                        <TableRow key={expense.id} hover onClick={() => openEdit(expense)} sx={{ cursor: 'pointer', '&:last-child td': { border: 0 } }}>
-                                            <TableCell>
-                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.75, minWidth: 0 }}>
-                                                    <CategoryAvatar name={expense.category?.name} size={38} />
-                                                    <Box sx={{ minWidth: 0 }}>
-                                                        <Typography variant="subtitle2" noWrap>{expense.title}</Typography>
-                                                        <Typography variant="body2" color="text.secondary" noWrap sx={{ maxWidth: { xs: 180, sm: 280, lg: 420 } }}>
-                                                            <Box component="span" sx={{ display: { sm: 'none' } }}>{formatDate(expense.spent_on)}{expense.notes ? ' · ' : ''}</Box>
-                                                            {expense.notes}
-                                                        </Typography>
-                                                    </Box>
-                                                </Box>
-                                            </TableCell>
-                                            <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
-                                                <CategoryChip name={expense.category?.name} />
-                                            </TableCell>
-                                            <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' }, whiteSpace: 'nowrap', color: 'text.secondary' }}>
-                                                {formatDate(expense.spent_on)}
-                                            </TableCell>
-                                            <TableCell align="right" sx={{ fontWeight: 600, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-                                                {formatMoney(expense.amount)}
-                                            </TableCell>
-                                            <TableCell align="right" sx={{ display: { xs: 'none', md: 'table-cell' }, whiteSpace: 'nowrap' }}
-                                                       onClick={(e) => e.stopPropagation()}>
-                                                <Tooltip title="Edit">
-                                                    <IconButton size="small" onClick={() => openEdit(expense)}><EditRoundedIcon fontSize="small" /></IconButton>
-                                                </Tooltip>
-                                                <Tooltip title="Delete">
-                                                    <IconButton size="small" color="error" onClick={() => remove(expense)}><DeleteOutlineRoundedIcon fontSize="small" /></IconButton>
-                                                </Tooltip>
-                                            </TableCell>
-                                        </TableRow>
+                                        <ExpenseRow key={expense.id} expense={expense} onEdit={openEdit} onDelete={remove} />
                                     ))}
                                 </TableBody>
                             </Table>

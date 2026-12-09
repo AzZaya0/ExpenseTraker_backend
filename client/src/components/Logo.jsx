@@ -1,20 +1,23 @@
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
+import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined';
 
+/** Flat mark + serif wordmark. `inverted` is for dark panels. */
 export default function Logo({ inverted = false }) {
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
             <Box sx={{
-                width: 36, height: 36, borderRadius: 2.5, display: 'grid', placeItems: 'center',
-                color: inverted ? 'primary.main' : '#fff',
-                background: inverted ? '#fff' : 'linear-gradient(135deg, #6366F1 0%, #4338CA 100%)',
-                boxShadow: inverted ? 'none' : '0 6px 16px rgba(79, 70, 229, 0.35)',
+                width: 32, height: 32, borderRadius: 1.5, display: 'grid', placeItems: 'center',
+                bgcolor: inverted ? '#F5F3EE' : 'primary.main',
+                color: inverted ? '#1B4F8F' : 'primary.contrastText',
             }}>
-                <AccountBalanceWalletRoundedIcon fontSize="small" />
+                <AccountBalanceWalletOutlinedIcon sx={{ fontSize: 19 }} />
             </Box>
-            <Typography variant="h6" sx={{ fontWeight: 700, letterSpacing: '-0.02em', color: inverted ? '#fff' : 'text.primary' }}>
-                Expense<Box component="span" sx={{ color: inverted ? 'rgba(255,255,255,0.75)' : 'primary.main' }}>Tracker</Box>
+            <Typography sx={{
+                fontFamily: (theme) => theme.typography.h4.fontFamily, fontWeight: 600, fontSize: '1.2rem',
+                color: inverted ? '#F5F3EE' : 'text.primary',
+            }}>
+                Expense Tracker
             </Typography>
         </Box>
     );

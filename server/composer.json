@@ -3,7 +3,10 @@
     "name": "expense-tracker/server",
     "type": "project",
     "description": "Expense Tracker JSON API (Laravel + Sanctum).",
-    "keywords": ["laravel", "framework"],
+    "keywords": [
+        "laravel",
+        "framework"
+    ],
     "license": "MIT",
     "require": {
         "php": "^8.2",
@@ -41,7 +44,7 @@
         ],
         "dev": [
             "Composer\\Config::disableProcessTimeout",
-            "@php artisan serve"
+            "@php serve.php"
         ],
         "test": [
             "@php artisan config:clear --ansi",
@@ -64,6 +67,10 @@
         ],
         "pre-package-uninstall": [
             "Illuminate\\Foundation\\ComposerScripts::prePackageUninstall"
+        ],
+        "serve": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php serve.php"
         ]
     },
     "extra": {

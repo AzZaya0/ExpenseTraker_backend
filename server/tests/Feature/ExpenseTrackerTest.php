@@ -151,8 +151,42 @@ class ExpenseTrackerTest extends TestCase
             ->assertJsonPath('count', 2)
             ->assertJsonPath('budget', 100)
             ->assertJsonPath('by_category.0.name', 'Uncategorised')
+            ->assertJsonPath('by_category.0.count', 2)
             ->assertJsonCount(6, 'monthly')
             ->assertJsonCount(2, 'recent');
+    }
+
+    public function test_dashboard_returns_pace_and_insight_data(): void
+    {
+        $user = $this->makeUser();
+        Sanctum::actingAs($user);
+        $food = $user->categories()->where('name', 'Food')->first();
+
+        // Selected month: March 2026, food on the 2nd and 2nd again, plus one on the 10th
+        $user->expenses()->create(['title' => 'Shop', 'amount' => 40, 'spent_on' => '2026-03-02', 'category_id' => $food->id]);
+        $user->expenses()->create(['title' => 'Snack', 'amount' => 5, 'spent_on' => '2026-03-02', 'category_id' => $food->id]);
+        $user->expenses()->create(['title' => 'Laptop', 'amount' => 900, 'spent_on' => '2026-03-10']);
+        // Previous 3 months: £60 of food in total → £20 a month on average
+        $user->expenses()->create(['title' => 'Old shop', 'amount' => 60, 'spent_on' => '2026-01-15', 'category_id' => $food->id]);
+        // Outside the 3-month window: must not count
+        $user->expenses()->create(['title' => 'Ancient', 'amount' => 999, 'spent_on' => '2025-11-30', 'category_id' => $food->id]);
+        $user->budgets()->create(['month' => '2026-02', 'amount' => 500]);
+        $user->budgets()->create(['month' => '2026-03', 'amount' => 800]);
+
+        $response = $this->getJson('/api/dashboard?month=2026-03')->assertOk();
+
+        $daily = $response->json('daily');
+        $this->assertCount(31, $daily);
+        $this->assertEquals(45, $daily[1]); // the 2nd (two expenses added up)
+        $this->assertEquals(900, $daily[9]); // the 10th
+        $this->assertEquals(0, $daily[0]);
+
+        $response->assertJsonPath('largest.title', 'Laptop')
+            ->assertJsonPath('monthly.5.month', '2026-03')
+            ->assertJsonPath('monthly.5.budget', 800)
+            ->assertJsonPath('monthly.4.budget', 500)
+            ->assertJsonPath('monthly.3.budget', null)
+            ->assertJsonFragment(['name' => 'Food', 'average' => 20]);
     }
 
     public function test_expenses_can_be_filtered_and_exported(): void

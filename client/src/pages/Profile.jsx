@@ -74,10 +74,9 @@ export default function Profile() {
         <>
             <PageHeader title="Profile" subtitle="Manage your account and preferences." />
 
-            <Card sx={{ mb: 2.5, overflow: 'hidden' }}>
-                <Box sx={{ height: 96, background: 'linear-gradient(120deg, #4338CA 0%, #6366F1 50%, #14B8A6 120%)' }} />
-                <CardContent sx={{ display: 'flex', alignItems: 'flex-start', gap: 2.5, p: 2.5, '&:last-child': { pb: 2.5 } }}>
-                    <Avatar sx={{ width: 88, height: 88, fontSize: 32, mt: -7, bgcolor: 'primary.main', color: '#fff', border: 4, borderColor: 'background.paper' }}>
+            <Card sx={{ mb: 2.5 }}>
+                <CardContent sx={{ display: 'flex', alignItems: 'center', gap: 2.5, p: 3, '&:last-child': { pb: 3 } }}>
+                    <Avatar sx={{ width: 64, height: 64, fontSize: 24, bgcolor: 'primary.main', color: 'primary.contrastText' }}>
                         {initials(user.name)}
                     </Avatar>
                     <Box sx={{ minWidth: 0 }}>

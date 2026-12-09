@@ -4,8 +4,20 @@ const compactMoney = new Intl.NumberFormat('en-GB', { style: 'currency', currenc
 export const formatMoney = (amount) => money.format(amount ?? 0);
 export const formatCompactMoney = (amount) => compactMoney.format(amount ?? 0);
 
-export const formatDate = (isoDate, options = { day: 'numeric', month: 'short', year: 'numeric' }) =>
-    new Date(`${isoDate}T00:00:00`).toLocaleDateString('en-GB', options);
+const wholeMoney = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 });
+/** Rounded to the pound: £367, £1,250 */
+export const formatWholeMoney = (amount) => wholeMoney.format(amount ?? 0);
+/** Chart axis ticks: £250, £1,500, then £12.5K for big numbers */
+export const formatAxisMoney = (amount) => (Math.abs(amount) >= 10000 ? formatCompactMoney(amount) : formatWholeMoney(amount));
+
+// Intl formatters are slow to create, so make each one once and reuse it
+const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const monthFormats = {
+    long: new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }),
+    short: new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric' }),
+};
+
+export const formatDate = (isoDate) => dateFormat.format(new Date(`${isoDate}T00:00:00`));
 
 /** "Today", "Yesterday" or a short date */
 export function relativeDate(isoDate) {
@@ -22,8 +34,7 @@ export const today = () => new Date().toLocaleDateString('en-CA');
 export const currentMonth = () => today().slice(0, 7);
 
 /** "2026-12" → "December 2026" */
-export const monthLabel = (month, style = 'long') =>
-    new Date(`${month}-01T00:00:00`).toLocaleDateString('en-GB', { month: style, year: 'numeric' });
+export const monthLabel = (month, style = 'long') => monthFormats[style].format(new Date(`${month}-01T00:00:00`));
 
 /** The last `count` months, newest first, as YYYY-MM */
 export function recentMonths(count) {

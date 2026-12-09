@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import Alert from '@mui/material/Alert';
 import AlertTitle from '@mui/material/AlertTitle';
@@ -7,31 +7,29 @@ import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import CardHeader from '@mui/material/CardHeader';
-import Chip from '@mui/material/Chip';
 import Grid from '@mui/material/Grid';
+import IconButton from '@mui/material/IconButton';
 import LinearProgress from '@mui/material/LinearProgress';
 import List from '@mui/material/List';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import { alpha, useTheme } from '@mui/material/styles';
+import { useTheme } from '@mui/material/styles';
 import { PieChart } from '@mui/x-charts/PieChart';
-import { BarChart } from '@mui/x-charts/BarChart';
 import { useDrawingArea } from '@mui/x-charts/hooks';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded';
 import SavingsRoundedIcon from '@mui/icons-material/SavingsRounded';
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
-import TrendingUpRoundedIcon from '@mui/icons-material/TrendingUpRounded';
-import TrendingDownRoundedIcon from '@mui/icons-material/TrendingDownRounded';
 import DonutLargeRoundedIcon from '@mui/icons-material/DonutLargeRounded';
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
-import api from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useExpenseEditor } from '../context/ExpenseEditorContext.jsx';
 import { categoryStyle } from '../categories.jsx';
+import { useDashboard } from '../queries.js';
 import { currentMonth, daysCounted, daysInMonth, formatCompactMoney, formatMoney, monthLabel, plural } from '../format.js';
 import PageHeader from '../components/PageHeader.jsx';
 import StatCard from '../components/StatCard.jsx';
@@ -39,6 +37,14 @@ import MonthSwitcher from '../components/MonthSwitcher.jsx';
 import BudgetDialog from '../components/BudgetDialog.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import ExpenseListItem from '../components/ExpenseListItem.jsx';
+import SpendingPaceCard from '../components/dashboard/SpendingPaceCard.jsx';
+import MonthlyTrendCard from '../components/dashboard/MonthlyTrendCard.jsx';
+import InsightsCard, { InsightsSkeleton } from '../components/dashboard/InsightsCard.jsx';
+import { buildInsights } from '../components/dashboard/insights.js';
+import { CountUp } from '../hooks/useCountUp.js';
+
+// The big numbers count up only the first time the dashboard shows data in this page load
+let countedUp = false;
 
 function greeting() {
     const hour = new Date().getHours();
@@ -60,40 +66,55 @@ function PieCenterLabel({ primary, secondary }) {
     );
 }
 
-/** Spending change vs the previous month. Spending less is good, so down is green. */
+/**
+ * Spending compared with the previous month, in plain words:
+ * "↓ 4% less than Nov" (green) or "↑ 12% more than Nov" (red). Spending less is good.
+ */
 function Trend({ current, previous, previousLabel }) {
     if (!previous) {
-        return <Typography variant="body2" color="text.secondary">No spending in {previousLabel}</Typography>;
+        return (
+            <Typography variant="body2" color="text.secondary">
+                {current ? `No spending in ${previousLabel} to compare` : `Nothing spent this month or in ${previousLabel}`}
+            </Typography>
+        );
     }
-    const change = ((current - previous) / previous) * 100;
+    const change = Math.round(((current - previous) / previous) * 100);
+    if (change === 0) {
+        return <Typography variant="body2" color="text.secondary">About the same as {previousLabel}</Typography>;
+    }
     const up = change > 0;
     return (
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <Chip size="small" color={up ? 'error' : 'success'} variant="outlined"
-                  icon={up ? <TrendingUpRoundedIcon /> : <TrendingDownRoundedIcon />}
-                  label={`${Math.abs(change).toFixed(0)}%`} sx={{ fontWeight: 600 }} />
-            <Typography variant="body2" color="text.secondary">vs {previousLabel}</Typography>
-        </Stack>
+        <Typography variant="body2" sx={{ fontWeight: 600, color: up ? 'error.main' : 'success.main' }}>
+            {up ? '↑' : '↓'} {Math.abs(change)}% {up ? 'more' : 'less'} than {previousLabel}
+        </Typography>
     );
 }
 
 export default function Dashboard() {
     const theme = useTheme();
     const { user } = useAuth();
-    const { openNew, openEdit, version } = useExpenseEditor();
+    const { openNew, openEdit } = useExpenseEditor();
     const [searchParams, setSearchParams] = useSearchParams();
     const month = searchParams.get('month') ?? currentMonth();
-    const [data, setData] = useState(null);
-    const [reloadKey, setReloadKey] = useState(0);
     const [budgetOpen, setBudgetOpen] = useState(false);
 
+    // Cached months show instantly and refresh in the background; a month never seen before shows skeletons
+    const { data, isError, refetch } = useDashboard(month);
+    const loading = !data;
+    const [animate] = useState(() => !countedUp);
     useEffect(() => {
-        let cancelled = false;
-        api.get('/dashboard', { params: { month } }).then(({ data }) => !cancelled && setData(data));
-        return () => { cancelled = true; };
-    }, [month, version, reloadKey]);
+        if (data) countedUp = true;
+    }, [data]);
+    const insights = useMemo(() => (data ? buildInsights(data, month) : []), [data, month]);
+    const money = (value) => <CountUp value={value} format={formatMoney} animate={animate} />;
 
-    const loading = !data || data.month !== month;
+    if (!data && isError) {
+        return (
+            <EmptyState icon={DonutLargeRoundedIcon} title="Couldn't load your dashboard"
+                        description="Check your connection and try again."
+                        action={<Button variant="contained" onClick={() => refetch()}>Try again</Button>} />
+        );
+    }
     const total = data?.total ?? 0;
     const budget = data?.budget ?? null;
     const percent = budget ? Math.round((total / budget) * 100) : 0;
@@ -102,7 +123,7 @@ export default function Dashboard() {
     const days = daysCounted(month);
     const previous = data?.monthly?.[4];
 
-    const categories = (data?.by_category ?? []).map((c) => ({ ...c, color: categoryStyle(c.name).color }));
+    const categories = (data?.by_category ?? []).map((c) => ({ ...c, color: categoryStyle(c.name, theme.palette.mode).color }));
     const monthly = data?.monthly ?? [];
 
     return (
@@ -134,16 +155,17 @@ export default function Dashboard() {
                 </Alert>
             )}
 
-            <Grid container spacing={2.5} sx={{ mb: 2.5 }}>
-                <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-                    <StatCard label={month === currentMonth() ? 'Spent this month' : 'Total spent'} value={formatMoney(total)} icon={PaymentsRoundedIcon} loading={loading}>
+            <Grid container spacing={{ xs: 1.5, sm: 2.5 }} sx={{ mb: 2.5 }}>
+                <Grid size={{ xs: 6, lg: 3 }}>
+                    <StatCard label={month === currentMonth() ? 'Spent this month' : 'Total spent'} shortLabel="Spent" value={money(total)}
+                              icon={PaymentsRoundedIcon} loading={loading} keepOnMobile>
                         {previous && <Trend current={total} previous={previous.total} previousLabel={previous.label.split(' ')[0]} />}
                     </StatCard>
                 </Grid>
-                <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-                    <StatCard label="Monthly budget" value={budget === null ? 'Not set' : formatMoney(budget)}
+                <Grid size={{ xs: 6, lg: 3 }}>
+                    <StatCard label="Monthly budget" value={budget === null ? 'Not set' : money(budget)}
                               valueColor={budget === null ? 'text.secondary' : undefined}
-                              icon={SavingsRoundedIcon} color="secondary" loading={loading}>
+                              icon={SavingsRoundedIcon} color="secondary" loading={loading} keepOnMobile>
                         {budget === null ? (
                             <Button size="small" variant="outlined" onClick={() => setBudgetOpen(true)} startIcon={<AddRoundedIcon />}>
                                 Set a budget
@@ -152,19 +174,22 @@ export default function Dashboard() {
                             <>
                                 <LinearProgress variant="determinate" value={Math.min(100, percent)} color={budgetColor} />
                                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 1 }}>
-                                    <Typography variant="body2" color="text.secondary">{percent}% used</Typography>
-                                    <Button size="small" startIcon={<EditRoundedIcon />} onClick={() => setBudgetOpen(true)} sx={{ py: 0 }}>
-                                        Edit
-                                    </Button>
+                                    <Typography variant="body2" color="text.secondary" noWrap>{percent}% used</Typography>
+                                    <Tooltip title="Edit budget">
+                                        <IconButton size="small" aria-label="Edit budget" onClick={() => setBudgetOpen(true)}
+                                                    sx={{ my: -0.75, mr: -0.75, color: 'primary.main' }}>
+                                            <EditRoundedIcon fontSize="small" />
+                                        </IconButton>
+                                    </Tooltip>
                                 </Box>
                             </>
                         )}
                     </StatCard>
                 </Grid>
-                <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+                <Grid size={{ xs: 6, lg: 3 }}>
                     <StatCard label={over ? 'Over budget by' : 'Left to spend'} icon={AccountBalanceWalletRoundedIcon}
                               color={budget === null ? 'primary' : budgetColor} loading={loading}
-                              value={budget === null ? '—' : formatMoney(Math.abs(budget - total))}
+                              value={budget === null ? '—' : money(Math.abs(budget - total))}
                               valueColor={budget === null ? 'text.secondary' : `${budgetColor}.main`}>
                         <Typography variant="body2" color="text.secondary">
                             {budget === null
@@ -175,8 +200,8 @@ export default function Dashboard() {
                         </Typography>
                     </StatCard>
                 </Grid>
-                <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-                    <StatCard label="Daily average" value={formatMoney(days ? total / days : 0)} icon={CalendarMonthRoundedIcon}
+                <Grid size={{ xs: 6, lg: 3 }}>
+                    <StatCard label="Daily average" value={money(days ? total / days : 0)} icon={CalendarMonthRoundedIcon}
                               color="warning" loading={loading}>
                         <Typography variant="body2" color="text.secondary">
                             {plural(data?.count ?? 0, 'expense')} over {plural(days, 'day')}
@@ -184,6 +209,10 @@ export default function Dashboard() {
                     </StatCard>
                 </Grid>
             </Grid>
+
+            <Box sx={{ mb: 2.5 }}>
+                <SpendingPaceCard data={data} month={month} loading={loading} onSetBudget={() => setBudgetOpen(true)} />
+            </Box>
 
             <Grid container spacing={2.5} sx={{ mb: 2.5 }}>
                 <Grid size={{ xs: 12, lg: 5 }}>
@@ -229,63 +258,39 @@ export default function Dashboard() {
                     </Card>
                 </Grid>
                 <Grid size={{ xs: 12, lg: 7 }}>
+                    <MonthlyTrendCard monthly={data?.monthly ?? []} budget={budget} loading={loading} />
+                </Grid>
+            </Grid>
+
+            <Grid container spacing={2.5}>
+                <Grid size={{ xs: 12, lg: 7 }}>
                     <Card sx={{ height: '100%' }}>
-                        <CardHeader title="Monthly trend" subheader="Total spent over the last 6 months" />
-                        <CardContent>
+                        <CardHeader title="Recent activity" subheader="Your latest expenses"
+                                    action={<Button component={RouterLink} to="/expenses" size="small">View all</Button>}
+                                    sx={{ '& .MuiCardHeader-action': { alignSelf: 'center', m: 0 } }} />
+                        <CardContent sx={{ px: 1, '&:last-child': { pb: 1 } }}>
                             {loading ? (
-                                <Skeleton variant="rounded" height={400} />
+                                <Stack spacing={1} sx={{ px: 2 }}>{[0, 1, 2].map((i) => <Skeleton key={i} height={56} />)}</Stack>
+                            ) : data.recent.length === 0 ? (
+                                <EmptyState compact icon={ReceiptLongRoundedIcon} title="No expenses yet"
+                                            description="Add your first expense to start tracking."
+                                            action={<Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => openNew()}>Add expense</Button>} />
                             ) : (
-                                <BarChart
-                                    height={400}
-                                    hideLegend
-                                    borderRadius={8}
-                                    grid={{ horizontal: true }}
-                                    margin={{ left: 0, right: 8 }}
-                                    xAxis={[{
-                                        scaleType: 'band',
-                                        data: monthly.map((m) => m.label),
-                                        valueFormatter: (value, context) => (context.location === 'tick' ? value.split(' ')[0] : value),
-                                        colorMap: {
-                                            type: 'ordinal',
-                                            values: monthly.map((m) => m.label),
-                                            colors: monthly.map((_, i) => (i === monthly.length - 1
-                                                ? theme.palette.primary.main
-                                                : alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.4 : 0.25))),
-                                        },
-                                        disableLine: true, disableTicks: true,
-                                    }]}
-                                    yAxis={[{ valueFormatter: (v) => formatCompactMoney(v), disableLine: true, disableTicks: true, width: 56 }]}
-                                    series={[{ data: monthly.map((m) => m.total), label: 'Spent', valueFormatter: (v) => formatMoney(v) }]}
-                                />
+                                <List disablePadding>
+                                    {data.recent.map((expense) => (
+                                        <ExpenseListItem key={expense.id} expense={expense} onClick={() => openEdit(expense)} />
+                                    ))}
+                                </List>
                             )}
                         </CardContent>
                     </Card>
                 </Grid>
+                <Grid size={{ xs: 12, lg: 5 }}>
+                    {loading ? <InsightsSkeleton /> : <InsightsCard insights={insights} month={month} />}
+                </Grid>
             </Grid>
 
-            <Card>
-                <CardHeader title="Recent activity" subheader="Your latest expenses"
-                            action={<Button component={RouterLink} to="/expenses" size="small">View all</Button>}
-                            sx={{ '& .MuiCardHeader-action': { alignSelf: 'center', m: 0 } }} />
-                <CardContent sx={{ px: 1, '&:last-child': { pb: 1 } }}>
-                    {loading ? (
-                        <Stack spacing={1} sx={{ px: 2 }}>{[0, 1, 2].map((i) => <Skeleton key={i} height={56} />)}</Stack>
-                    ) : data.recent.length === 0 ? (
-                        <EmptyState compact icon={ReceiptLongRoundedIcon} title="No expenses yet"
-                                    description="Add your first expense to start tracking."
-                                    action={<Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => openNew()}>Add expense</Button>} />
-                    ) : (
-                        <List disablePadding>
-                            {data.recent.map((expense) => (
-                                <ExpenseListItem key={expense.id} expense={expense} onClick={() => openEdit(expense)} />
-                            ))}
-                        </List>
-                    )}
-                </CardContent>
-            </Card>
-
-            <BudgetDialog open={budgetOpen} month={month} current={budget} onClose={() => setBudgetOpen(false)}
-                          onSaved={() => setReloadKey((k) => k + 1)} />
+            <BudgetDialog open={budgetOpen} month={month} current={budget} onClose={() => setBudgetOpen(false)} />
         </>
     );
 }

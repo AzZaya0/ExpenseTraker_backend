@@ -21,7 +21,7 @@ export function NotifyProvider({ children }) {
             {children}
             <Snackbar key={toast.key} open={toast.open} autoHideDuration={4000} onClose={close}
                       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-                <Alert onClose={close} severity={toast.severity} variant="filled" sx={{ width: '100%', boxShadow: 6 }}>
+                <Alert onClose={close} severity={toast.severity} variant="filled" sx={{ width: '100%' }}>
                     {toast.message}
                 </Alert>
             </Snackbar>

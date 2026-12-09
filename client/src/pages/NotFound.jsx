@@ -7,8 +7,7 @@ export default function NotFound() {
     return (
         <Box sx={{ minHeight: '70vh', display: 'grid', placeItems: 'center', textAlign: 'center', p: 3 }}>
             <Box>
-                <Typography sx={{ fontSize: { xs: 96, sm: 140 }, fontWeight: 800, lineHeight: 1, letterSpacing: '-0.05em',
-                                  background: 'linear-gradient(135deg, #6366F1, #14B8A6)', WebkitBackgroundClip: 'text', color: 'transparent' }}>
+                <Typography variant="h3" component="p" sx={{ fontSize: { xs: 88, sm: 128 }, lineHeight: 1, color: 'text.secondary' }}>
                     404
                 </Typography>
                 <Typography variant="h5" sx={{ mt: 2 }}>Page not found</Typography>

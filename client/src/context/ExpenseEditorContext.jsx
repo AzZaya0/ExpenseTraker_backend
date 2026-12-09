@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
@@ -18,6 +18,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import api, { errorMessage, validationErrors } from '../api.js';
 import { today } from '../format.js';
+import { useCategories, useInvalidate } from '../queries.js';
 import { CategoryAvatar } from '../categories.jsx';
 import { useNotify } from './NotifyContext.jsx';
 import { useConfirm } from './ConfirmContext.jsx';
@@ -28,8 +29,8 @@ const EMPTY = { title: '', amount: '', spent_on: '', category_id: '', notes: '' 
 
 /**
  * One add/edit expense dialog for the whole app.
- *   const { openNew, openEdit, remove, version } = useExpenseEditor();
- * `version` goes up after every save or delete, so pages can reload their data.
+ *   const { openNew, openEdit, remove } = useExpenseEditor();
+ * After a save or delete the cached dashboard, expenses and categories are refreshed in the background.
  */
 export function ExpenseEditorProvider({ children }) {
     const notify = useNotify();
@@ -43,14 +44,8 @@ export function ExpenseEditorProvider({ children }) {
     const [errors, setErrors] = useState({});
     const [failure, setFailure] = useState(null);
     const [saving, setSaving] = useState(false);
-    const [categories, setCategories] = useState([]);
-    const [version, setVersion] = useState(0);
-
-    const refresh = useCallback(() => setVersion((v) => v + 1), []);
-
-    useEffect(() => {
-        if (open) api.get('/categories').then(({ data }) => setCategories(data.data)).catch(() => {});
-    }, [open]);
+    const { data: categories = [] } = useCategories();
+    const refresh = useInvalidate();
 
     const show = (expense, defaults = {}) => {
         setEditing(expense);
@@ -129,7 +124,7 @@ export function ExpenseEditorProvider({ children }) {
     });
 
     return (
-        <ExpenseEditorContext.Provider value={{ openNew, openEdit, remove, refresh, version }}>
+        <ExpenseEditorContext.Provider value={{ openNew, openEdit, remove }}>
             {children}
             <Dialog open={open} onClose={() => !saving && setOpen(false)} fullWidth maxWidth="sm" fullScreen={fullScreen}
                     slotProps={{ paper: { component: 'form', onSubmit: save, noValidate: true } }}>
@@ -159,7 +154,8 @@ export function ExpenseEditorProvider({ children }) {
                         </Grid>
                         <Grid size={12}>
                             <TextField {...fieldProps('category_id')} select label="Category"
-                                       slotProps={{ select: { renderValue: (id) => {
+                                       // The empty value still shows "Uncategorised", so keep the label raised above it
+                                       slotProps={{ inputLabel: { shrink: true }, select: { renderValue: (id) => {
                                            const category = categories.find((c) => c.id === Number(id));
                                            return (
                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>

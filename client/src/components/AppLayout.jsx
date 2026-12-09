@@ -32,6 +32,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useColorMode } from '../context/ColorModeContext.jsx';
 import { useExpenseEditor } from '../context/ExpenseEditorContext.jsx';
 import { initials } from '../format.js';
+import { usePrefetchPage } from '../queries.js';
 import Logo from './Logo.jsx';
 
 const DRAWER_WIDTH = 264;
@@ -46,6 +47,7 @@ const NAV = [
 function Sidebar({ onNavigate }) {
     const { user } = useAuth();
     const { openNew } = useExpenseEditor();
+    const prefetch = usePrefetchPage();
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', p: 2 }}>
@@ -60,6 +62,7 @@ function Sidebar({ onNavigate }) {
             <List sx={{ display: 'grid', gap: 0.5 }}>
                 {NAV.map(({ to, label, icon: Icon }) => (
                     <ListItemButton key={to} component={NavLink} to={to} onClick={onNavigate}
+                                    onMouseEnter={() => prefetch(to)} onFocus={() => prefetch(to)} onTouchStart={() => prefetch(to)}
                                     sx={(theme) => ({
                                         color: 'text.secondary',
                                         '& .MuiListItemIcon-root': { color: 'inherit', minWidth: 40 },
@@ -78,7 +81,7 @@ function Sidebar({ onNavigate }) {
             <Box sx={{ mt: 'auto' }}>
                 <Divider sx={{ mb: 2 }} />
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1 }}>
-                    <Avatar sx={{ bgcolor: 'primary.dark', color: '#fff', width: 38, height: 38, fontSize: 15 }}>{initials(user?.name)}</Avatar>
+                    <Avatar sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', width: 38, height: 38, fontSize: 15 }}>{initials(user?.name)}</Avatar>
                     <Box sx={{ minWidth: 0 }}>
                         <Typography variant="subtitle2" noWrap>{user?.name}</Typography>
                         <Typography variant="caption" color="text.secondary" noWrap component="div">{user?.email}</Typography>
@@ -142,7 +145,7 @@ export default function AppLayout() {
                         </Tooltip>
                         <Tooltip title="Account">
                             <IconButton onClick={(e) => setMenuAnchor(e.currentTarget)} sx={{ p: 0.5 }} aria-label="Account menu">
-                                <Avatar sx={{ bgcolor: 'primary.dark', color: '#fff', width: 34, height: 34, fontSize: 14 }}>{initials(user?.name)}</Avatar>
+                                <Avatar sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', width: 34, height: 34, fontSize: 14 }}>{initials(user?.name)}</Avatar>
                             </IconButton>
                         </Tooltip>
                         <Menu anchorEl={menuAnchor} open={Boolean(menuAnchor)} onClose={() => setMenuAnchor(null)}

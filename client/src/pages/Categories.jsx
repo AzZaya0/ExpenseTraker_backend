@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -15,7 +15,7 @@ import Skeleton from '@mui/material/Skeleton';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
-import { alpha } from '@mui/material/styles';
+import { alpha, useTheme } from '@mui/material/styles';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
@@ -25,29 +25,24 @@ import CategoryRoundedIcon from '@mui/icons-material/CategoryRounded';
 import api, { errorMessage } from '../api.js';
 import { useConfirm } from '../context/ConfirmContext.jsx';
 import { useNotify } from '../context/NotifyContext.jsx';
-import { useExpenseEditor } from '../context/ExpenseEditorContext.jsx';
 import { CategoryAvatar, categoryStyle } from '../categories.jsx';
 import { formatMoney, plural } from '../format.js';
+import { useCategories, useInvalidate } from '../queries.js';
 import PageHeader from '../components/PageHeader.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import CategoryDialog from '../components/CategoryDialog.jsx';
 
 export default function Categories() {
     const navigate = useNavigate();
+    const theme = useTheme();
     const confirm = useConfirm();
     const notify = useNotify();
-    const { version } = useExpenseEditor();
-    const [categories, setCategories] = useState(null);
+    const invalidate = useInvalidate();
+    // Cached list shows instantly and refreshes in the background
+    const { data: categories = null, isError, refetch } = useCategories();
     const [sort, setSort] = useState('total');
     const [dialog, setDialog] = useState({ open: false, category: null });
     const [menu, setMenu] = useState({ anchor: null, category: null });
-    const [reloadKey, setReloadKey] = useState(0);
-
-    useEffect(() => {
-        api.get('/categories').then(({ data }) => setCategories(data.data));
-    }, [version, reloadKey]);
-
-    const reload = () => setReloadKey((k) => k + 1);
 
     const grandTotal = useMemo(() => (categories ?? []).reduce((sum, c) => sum + c.expenses_total, 0), [categories]);
     const sorted = useMemo(() => [...(categories ?? [])].sort((a, b) => (
@@ -68,7 +63,7 @@ export default function Categories() {
         try {
             await api.delete(`/categories/${category.id}`);
             notify('Category deleted');
-            reload();
+            invalidate(); // its expenses are now Uncategorised everywhere
         } catch (error) {
             notify(errorMessage(error), 'error');
         }
@@ -94,7 +89,13 @@ export default function Categories() {
                 )}
             />
 
-            {categories === null ? (
+            {categories === null && isError ? (
+                <Card>
+                    <EmptyState icon={CategoryRoundedIcon} title="Couldn't load your categories"
+                                description="Check your connection and try again."
+                                action={<Button variant="contained" onClick={() => refetch()}>Try again</Button>} />
+                </Card>
+            ) : categories === null ? (
                 <Grid container spacing={2.5}>
                     {Array.from({ length: 6 }, (_, i) => (
                         <Grid key={i} size={{ xs: 12, sm: 6, lg: 4 }}><Skeleton variant="rounded" height={170} /></Grid>
@@ -109,7 +110,7 @@ export default function Categories() {
             ) : (
                 <Grid container spacing={2.5}>
                     {sorted.map((category) => {
-                        const { color } = categoryStyle(category.name);
+                        const { color } = categoryStyle(category.name, theme.palette.mode);
                         const share = grandTotal ? (category.expenses_total / grandTotal) * 100 : 0;
                         return (
                             <Grid key={category.id} size={{ xs: 12, sm: 6, lg: 4 }}>
@@ -160,7 +161,7 @@ export default function Categories() {
             </Menu>
 
             <CategoryDialog open={dialog.open} category={dialog.category}
-                            onClose={() => setDialog((d) => ({ ...d, open: false }))} onSaved={reload} />
+                            onClose={() => setDialog((d) => ({ ...d, open: false }))} />
         </>
     );
 }

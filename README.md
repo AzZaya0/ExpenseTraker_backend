@@ -11,6 +11,8 @@ The app is split into two separate projects:
 
 The client talks to the server only over HTTP (`/api/...`), sending a Bearer token with each request.
 
+API data is cached with [TanStack Query](https://tanstack.com/query) (`client/src/queryClient.js`, `client/src/queries.js`). The first visit to a page shows skeletons. After that, cached data shows instantly while the API is called again in the background, and only the parts that changed are replaced. The cache is saved to `localStorage`, so a page reload is instant too, and it is cleared on logout. Adding, editing or deleting data marks the affected cache entries as out of date.
+
 ## Features
 
 - Register, log in and log out (passwords hashed, login rate-limited to 5 attempts a minute)
@@ -35,8 +37,10 @@ composer install            # only needed after cloning
 cp .env.example .env        # only needed after cloning
 php artisan key:generate    # only needed after cloning
 php artisan migrate:fresh --seed
-php artisan serve
+composer serve             # starts the API with OPcache (see below)
 ```
+
+`composer serve` runs `server/serve.php`, which starts PHP's built-in server with OPcache turned on. With plain `php artisan serve`, PHP re-reads about 540 files on every request, which takes 0.7–2 s per API call on Windows. With OPcache it takes about 50–200 ms. Code changes still show up straight away. `php artisan serve` still works, just slower.
 
 **2. Client (React), on http://localhost:5173**
 

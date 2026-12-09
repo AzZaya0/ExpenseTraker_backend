@@ -18,10 +18,19 @@ import SellRoundedIcon from '@mui/icons-material/SellRounded';
 import HelpOutlineRoundedIcon from '@mui/icons-material/HelpOutlineRounded';
 import Avatar from '@mui/material/Avatar';
 import Chip from '@mui/material/Chip';
-import { alpha } from '@mui/material/styles';
+import { alpha, useTheme } from '@mui/material/styles';
 
-export const COLOURS = ['#6366F1', '#14B8A6', '#F59E0B', '#EF4444', '#8B5CF6', '#F97316', '#06B6D4', '#EC4899', '#22C55E', '#3B82F6'];
-const UNCATEGORISED = '#94A3B8';
+/*
+ * Earthy categorical palette, in a fixed order. Each slot has a light-mode and a
+ * dark-mode step of the same hue. Both sets were checked with a palette validator:
+ * lightness band, chroma, colour-blind separation of neighbours, normal-vision
+ * separation and >= 3:1 contrast against the card surface all pass.
+ */
+const SLOTS = {
+    light: ['#2366A8', '#C8553D', '#16917A', '#C08A1E', '#8E4A7E', '#6B8E23', '#5E5BA8', '#A63D40'],
+    dark: ['#5B93D1', '#DE7058', '#2FA88C', '#C9922C', '#B573A4', '#7C9E33', '#8C89D6', '#D0605F'],
+};
+const UNCATEGORISED = { light: '#8A8378', dark: '#8F887C' };
 
 /** Icons picked by keywords in the category name */
 const ICONS = [
@@ -43,8 +52,8 @@ const ICONS = [
     [/subscri|stream|netflix|spotify/, SubscriptionsRoundedIcon],
 ];
 
-/** Fixed colours for the default categories so they look the same for everyone */
-const FIXED = { food: 0, transport: 1, bills: 2, shopping: 7, entertainment: 4, health: 3, other: 6 };
+/** Fixed slots for the default categories so they look the same for everyone */
+const FIXED = { transport: 0, food: 1, other: 2, bills: 3, shopping: 4, groceries: 5, entertainment: 6, health: 7 };
 
 function hash(text) {
     let h = 0;
@@ -53,31 +62,41 @@ function hash(text) {
 }
 
 /** Colour and icon for a category name (null / undefined = Uncategorised) */
-export function categoryStyle(name) {
-    if (!name || name === 'Uncategorised') return { color: UNCATEGORISED, Icon: HelpOutlineRoundedIcon };
+export function categoryStyle(name, mode = 'light') {
+    if (!name || name === 'Uncategorised') return { color: UNCATEGORISED[mode], Icon: HelpOutlineRoundedIcon };
     const key = name.toLowerCase();
-    const color = COLOURS[FIXED[key] ?? hash(key) % COLOURS.length];
+    const slots = SLOTS[mode];
+    const color = slots[FIXED[key] ?? hash(key) % slots.length];
     const Icon = ICONS.find(([pattern]) => pattern.test(key))?.[1] ?? SellRoundedIcon;
     return { color, Icon };
 }
 
+/** categoryStyle for the current light/dark mode */
+export function useCategoryStyle() {
+    const mode = useTheme().palette.mode;
+    return (name) => categoryStyle(name, mode);
+}
+
 export function CategoryAvatar({ name, size = 40 }) {
-    const { color, Icon } = categoryStyle(name);
+    const theme = useTheme();
+    const { color, Icon } = categoryStyle(name, theme.palette.mode);
     return (
-        <Avatar variant="rounded" sx={{ width: size, height: size, bgcolor: alpha(color, 0.14), color, borderRadius: 2.5 }}>
+        <Avatar variant="rounded" sx={{ width: size, height: size, bgcolor: alpha(color, theme.palette.mode === 'dark' ? 0.2 : 0.12), color, borderRadius: 1.5 }}>
             <Icon sx={{ fontSize: size * 0.55 }} />
         </Avatar>
     );
 }
 
 export function CategoryChip({ name, size = 'small' }) {
-    const { color, Icon } = categoryStyle(name);
+    const theme = useTheme();
+    const { color, Icon } = categoryStyle(name, theme.palette.mode);
     return (
         <Chip
             size={size}
             icon={<Icon style={{ color }} />}
             label={name ?? 'Uncategorised'}
-            sx={{ bgcolor: alpha(color, 0.12), color: 'text.primary', '& .MuiChip-icon': { fontSize: 16 } }}
+            variant="outlined"
+            sx={{ borderColor: alpha(color, 0.35), color: 'text.primary', '& .MuiChip-icon': { fontSize: 16 } }}
         />
     );
 }

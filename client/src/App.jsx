@@ -1,17 +1,13 @@
-import { lazy, Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import { useAuth } from './context/AuthContext.jsx';
 import { ExpenseEditorProvider } from './context/ExpenseEditorContext.jsx';
 import AppLayout from './components/AppLayout.jsx';
-const Login = lazy(() => import('./pages/Login.jsx'));
-const Register = lazy(() => import('./pages/Register.jsx'));
-const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
-const Expenses = lazy(() => import('./pages/Expenses.jsx'));
-const Categories = lazy(() => import('./pages/Categories.jsx'));
-const Profile = lazy(() => import('./pages/Profile.jsx'));
-const NotFound = lazy(() => import('./pages/NotFound.jsx'));
+import { pages, preloadAppPages } from './pages/index.js';
+
+const { login: Login, register: Register, dashboard: Dashboard, expenses: Expenses, categories: Categories, profile: Profile, notFound: NotFound } = pages;
 
 function FullPageLoader() {
     return (
@@ -27,6 +23,11 @@ function RequireAuth() {
     const location = useLocation();
     if (loading) return <FullPageLoader />;
     if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
+    return <LoggedIn />;
+}
+
+function LoggedIn() {
+    useEffect(preloadAppPages, []);
     return (
         <ExpenseEditorProvider>
             <AppLayout />

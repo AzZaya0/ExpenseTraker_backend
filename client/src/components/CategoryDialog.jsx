@@ -10,10 +10,12 @@ import Typography from '@mui/material/Typography';
 import api, { errorMessage, validationErrors } from '../api.js';
 import { CategoryAvatar } from '../categories.jsx';
 import { useNotify } from '../context/NotifyContext.jsx';
+import { useInvalidate } from '../queries.js';
 
 /** Create a category, or rename `category` when given */
-export default function CategoryDialog({ open, category, onClose, onSaved }) {
+export default function CategoryDialog({ open, category, onClose }) {
     const notify = useNotify();
+    const invalidate = useInvalidate();
     const [name, setName] = useState('');
     const [error, setError] = useState(null);
     const [saving, setSaving] = useState(false);
@@ -33,7 +35,8 @@ export default function CategoryDialog({ open, category, onClose, onSaved }) {
             if (category) await api.put(`/categories/${category.id}`, { name: name.trim() });
             else await api.post('/categories', { name: name.trim() });
             notify(category ? 'Category renamed' : 'Category added');
-            onSaved();
+            // A rename shows up on expenses and the dashboard too
+            invalidate();
             onClose();
         } catch (err) {
             setError(validationErrors(err).name ?? errorMessage(err));

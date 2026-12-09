@@ -10,9 +10,11 @@ import TextField from '@mui/material/TextField';
 import api, { errorMessage, validationErrors } from '../api.js';
 import { monthLabel } from '../format.js';
 import { useNotify } from '../context/NotifyContext.jsx';
+import { useInvalidate } from '../queries.js';
 
-export default function BudgetDialog({ open, month, current, onClose, onSaved }) {
+export default function BudgetDialog({ open, month, current, onClose }) {
     const notify = useNotify();
+    const invalidate = useInvalidate();
     const [amount, setAmount] = useState('');
     const [error, setError] = useState(null);
     const [saving, setSaving] = useState(false);
@@ -31,7 +33,7 @@ export default function BudgetDialog({ open, month, current, onClose, onSaved })
         try {
             await api.put('/budget', { month, amount });
             notify(`Budget for ${monthLabel(month)} saved`);
-            onSaved();
+            invalidate('dashboard');
             onClose();
         } catch (err) {
             setError(validationErrors(err).amount ?? errorMessage(err));
