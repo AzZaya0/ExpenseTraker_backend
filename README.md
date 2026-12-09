@@ -7,7 +7,7 @@ The app is split into two separate projects:
 | Folder | What it is | Stack |
 |---|---|---|
 | [`server/`](server) | JSON REST API | Laravel 12 (PHP) · Laravel Sanctum (token auth) · SQLite locally / MySQL on Azure |
-| [`client/`](client) | Single-page web app | React 19 · Vite · React Router · Bootstrap 5 · Chart.js |
+| [`client/`](client) | Single-page web app | React 19 · Vite · React Router · MUI (Material UI) · MUI X Charts |
 
 The client talks to the server only over HTTP (`/api/...`), sending a Bearer token with each request.
 
@@ -15,10 +15,12 @@ The client talks to the server only over HTTP (`/api/...`), sending a Bearer tok
 
 - Register, log in and log out (passwords hashed, login rate-limited to 5 attempts a minute)
 - Add, edit, delete expenses (title, amount, date, category, notes)
-- Default categories for every new user, and custom categories you can add or delete
+- Default categories for every new user, and custom categories you can add, rename or delete (each gets an icon and colour)
 - Monthly budget with a progress bar, plus warnings at 80% and when you go over
 - Dashboard: monthly total, doughnut chart by category, bar chart of the last 6 months
 - Filter expenses by month, category or search text, and export them to CSV
+- Profile page: change your name, email and password (changing the password signs out other devices)
+- Light and dark mode, responsive layout with a sidebar on desktop and a drawer on phones
 - Each user can only see and change their own data (checked in code and tested)
 
 ## Run locally
@@ -58,12 +60,14 @@ php artisan test
 The tests in `server/tests/Feature/ExpenseTrackerTest.php` cover:
 
 - registration, login, token use and logout
+- profile and password changes
 - the add, view, edit and delete flow
 - validation
 - users being blocked from other users' data
 - the dashboard totals and budget
 - filtering and CSV export
-- categories
+- categories (add, rename, delete)
+- page size
 
 ## API
 
@@ -75,12 +79,15 @@ Every endpoint is under `/api` and returns JSON. Apart from register and login, 
 | POST | `/login` | Log in → `{ user, token }` (max 5 a minute) |
 | POST | `/logout` | Revoke the current token |
 | GET | `/user` | The logged-in user |
+| PUT | `/user` | Update name and email |
+| PUT | `/user/password` | Change password `{ current_password, password, password_confirmation }` |
 | GET | `/dashboard?month=YYYY-MM` | Totals, budget, chart data, recent expenses |
-| GET | `/expenses?month=&category_id=&search=&page=` | Paginated list (15 a page) + `filtered_total` |
+| GET | `/expenses?month=&category_id=&search=&page=&per_page=` | Paginated list (default 15 a page, 5–100) + `filtered_total` |
 | POST | `/expenses` | Add an expense |
 | GET / PUT / DELETE | `/expenses/{id}` | View / update / delete one expense |
 | GET | `/expenses/export?month=&category_id=&search=` | CSV download |
 | GET / POST | `/categories` | List (with counts and totals) / add |
+| PUT | `/categories/{id}` | Rename |
 | DELETE | `/categories/{id}` | Delete (its expenses become "Uncategorised") |
 | PUT | `/budget` | Set a month's budget `{ month, amount }` |
 

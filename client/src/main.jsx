@@ -1,18 +1,25 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import 'bootstrap/dist/css/bootstrap.min.css';
-import 'bootstrap-icons/font/bootstrap-icons.min.css';
-import './index.css';
+import '@fontsource-variable/inter';
 import App from './App.jsx';
-import { AuthProvider } from './AuthContext.jsx';
+import { AuthProvider } from './context/AuthContext.jsx';
+import { ColorModeProvider } from './context/ColorModeContext.jsx';
+import { NotifyProvider } from './context/NotifyContext.jsx';
+import { ConfirmProvider } from './context/ConfirmContext.jsx';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
     <React.StrictMode>
-        <BrowserRouter>
-            <AuthProvider>
-                <App />
-            </AuthProvider>
-        </BrowserRouter>
+        <ColorModeProvider>
+            <NotifyProvider>
+                <ConfirmProvider>
+                    <BrowserRouter>
+                        <AuthProvider>
+                            <App />
+                        </AuthProvider>
+                    </BrowserRouter>
+                </ConfirmProvider>
+            </NotifyProvider>
+        </ColorModeProvider>
     </React.StrictMode>,
 );

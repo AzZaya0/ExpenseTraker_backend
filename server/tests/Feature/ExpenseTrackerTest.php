@@ -192,4 +192,58 @@ class ExpenseTrackerTest extends TestCase
         $this->deleteJson("/api/categories/{$gym->id}")->assertOk();
         $this->assertNull($expense->fresh()->category_id); // expense kept, now uncategorised
     }
+
+    public function test_a_user_can_rename_a_category_but_not_to_a_duplicate(): void
+    {
+        $user = $this->makeUser();
+        Sanctum::actingAs($user);
+        $food = $user->categories()->where('name', 'Food')->first();
+
+        $this->putJson("/api/categories/{$food->id}", ['name' => 'Groceries'])
+            ->assertOk()->assertJsonPath('data.name', 'Groceries');
+        $this->putJson("/api/categories/{$food->id}", ['name' => 'Bills'])->assertJsonValidationErrors('name');
+        $this->putJson("/api/categories/{$food->id}", ['name' => 'Groceries'])->assertOk(); // same name is fine
+
+        $other = $this->makeUser()->categories()->first();
+        $this->putJson("/api/categories/{$other->id}", ['name' => 'Mine now'])->assertForbidden();
+    }
+
+    public function test_a_user_can_update_their_profile_and_password(): void
+    {
+        $user = User::factory()->create(['password' => 'old-password']);
+        $taken = User::factory()->create();
+        $token = $this->postJson('/api/login', ['email' => $user->email, 'password' => 'old-password'])->json('token');
+        $otherDevice = $user->createToken('phone')->plainTextToken;
+
+        $this->withToken($token)->putJson('/api/user', ['name' => 'New Name', 'email' => $taken->email])
+            ->assertJsonValidationErrors('email');
+        $this->withToken($token)->putJson('/api/user', ['name' => 'New Name', 'email' => 'new@example.com'])
+            ->assertOk()->assertJsonPath('data.name', 'New Name');
+
+        $this->withToken($token)->putJson('/api/user/password', [
+            'current_password' => 'wrong', 'password' => 'new-password', 'password_confirmation' => 'new-password',
+        ])->assertJsonValidationErrors('current_password');
+
+        $this->withToken($token)->putJson('/api/user/password', [
+            'current_password' => 'old-password', 'password' => 'new-password', 'password_confirmation' => 'new-password',
+        ])->assertOk();
+
+        // This session stays signed in, every other device is signed out
+        $this->assertSame(1, $user->tokens()->count());
+        $this->app['auth']->forgetGuards();
+        $this->withToken($otherDevice)->getJson('/api/user')->assertUnauthorized();
+        $this->postJson('/api/login', ['email' => 'new@example.com', 'password' => 'new-password'])->assertOk();
+    }
+
+    public function test_expenses_page_size_can_be_chosen(): void
+    {
+        $user = $this->makeUser();
+        Sanctum::actingAs($user);
+        foreach (range(1, 12) as $i) {
+            $user->expenses()->create(['title' => "E$i", 'amount' => 1, 'spent_on' => now()->toDateString()]);
+        }
+
+        $this->getJson('/api/expenses?per_page=5')->assertJsonCount(5, 'data')->assertJsonPath('meta.last_page', 3);
+        $this->getJson('/api/expenses?per_page=1000')->assertJsonValidationErrors('per_page');
+    }
 }

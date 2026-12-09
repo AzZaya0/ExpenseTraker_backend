@@ -3,6 +3,10 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
     plugins: [react()],
+    build: {
+        // MUI is large; pages and charts are split out with React.lazy, so the core bundle is ~210 kB gzipped
+        chunkSizeWarningLimit: 800,
+    },
     server: {
         port: 5173,
         // In development, send /api requests to the Laravel server (php artisan serve).

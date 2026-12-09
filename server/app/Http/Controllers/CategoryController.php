@@ -36,6 +36,22 @@ class CategoryController extends Controller
         return (new CategoryResource($category))->response()->setStatusCode(201);
     }
 
+    public function update(Request $request, Category $category): CategoryResource
+    {
+        abort_if((int) $category->user_id !== (int) $request->user()->id, 403);
+
+        $data = $request->validate([
+            'name' => [
+                'required', 'string', 'max:50',
+                Rule::unique('categories')->where('user_id', $request->user()->id)->ignore($category->id),
+            ],
+        ]);
+
+        $category->update($data);
+
+        return new CategoryResource($category);
+    }
+
     public function destroy(Request $request, Category $category): JsonResponse
     {
         abort_if((int) $category->user_id !== (int) $request->user()->id, 403);

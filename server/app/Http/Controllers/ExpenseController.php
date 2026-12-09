@@ -13,13 +13,15 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ExpenseController extends Controller
 {
-    /** Paginated list (15 per page) plus the total of every expense matching the filters. */
+    /** Paginated list (per_page, default 15) plus the total of every expense matching the filters. */
     public function index(Request $request): AnonymousResourceCollection
     {
+        $request->validate(['per_page' => ['nullable', 'integer', 'min:5', 'max:100']]);
+
         $expenses = $this->filteredQuery($request)
             ->with('category')
             ->latest('spent_on')->latest('id')
-            ->paginate(15)
+            ->paginate($request->integer('per_page', 15))
             ->withQueryString();
 
         return ExpenseResource::collection($expenses)->additional([

@@ -1,20 +1,24 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../AuthContext.jsx';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
+import Link from '@mui/material/Link';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useNotify } from '../context/NotifyContext.jsx';
 import { errorMessage, validationErrors } from '../api.js';
-
-const FIELDS = [
-    { name: 'name', label: 'Name', type: 'text', autoFocus: true },
-    { name: 'email', label: 'Email', type: 'email' },
-    { name: 'password', label: 'Password', type: 'password', minLength: 8, hint: 'At least 8 characters.' },
-    { name: 'password_confirmation', label: 'Confirm password', type: 'password', minLength: 8 },
-];
+import AuthLayout from '../components/AuthLayout.jsx';
+import PasswordField from '../components/PasswordField.jsx';
 
 export default function Register() {
     const { register } = useAuth();
+    const notify = useNotify();
     const navigate = useNavigate();
     const [values, setValues] = useState({ name: '', email: '', password: '', password_confirmation: '' });
     const [errors, setErrors] = useState({});
+    const [failure, setFailure] = useState(null);
     const [busy, setBusy] = useState(false);
 
     const change = (event) => setValues({ ...values, [event.target.name]: event.target.value });
@@ -23,40 +27,40 @@ export default function Register() {
         event.preventDefault();
         setBusy(true);
         setErrors({});
+        setFailure(null);
         try {
             const user = await register(values);
-            navigate('/dashboard', { replace: true, state: { flash: `Welcome, ${user.name}!` } });
+            notify(`Welcome, ${user.name}! We've added some starter categories for you.`);
+            navigate('/dashboard', { replace: true });
         } catch (error) {
             const fieldErrors = validationErrors(error);
-            setErrors(Object.keys(fieldErrors).length ? fieldErrors : { email: errorMessage(error) });
+            setErrors(fieldErrors);
+            if (Object.keys(fieldErrors).length === 0) setFailure(errorMessage(error));
             setBusy(false);
         }
     };
 
+    const field = (name) => ({
+        name, value: values[name], onChange: change, fullWidth: true,
+        error: Boolean(errors[name]), helperText: errors[name],
+    });
+
     return (
-        <div className="row justify-content-center">
-            <div className="col-md-5">
-                <h1 className="h3 text-center mb-4"><i className="bi bi-wallet2 text-primary" /> Expense Tracker</h1>
-                <div className="card shadow-sm">
-                    <div className="card-body p-4">
-                        <h2 className="h5 mb-3">Create an account</h2>
-                        <form onSubmit={submit}>
-                            {FIELDS.map(({ name, label, hint, ...input }) => (
-                                <div className="mb-3" key={name}>
-                                    <label className="form-label" htmlFor={name}>{label}</label>
-                                    <input id={name} name={name} value={values[name]} onChange={change} required {...input}
-                                           className={`form-control${errors[name] ? ' is-invalid' : ''}`} />
-                                    {errors[name]
-                                        ? <div className="invalid-feedback">{errors[name]}</div>
-                                        : hint && <div className="form-text">{hint}</div>}
-                                </div>
-                            ))}
-                            <button className="btn btn-primary w-100" disabled={busy}>{busy ? 'Creating account...' : 'Register'}</button>
-                        </form>
-                    </div>
-                </div>
-                <p className="text-center mt-3">Already registered? <Link to="/login">Log in</Link></p>
-            </div>
-        </div>
+        <AuthLayout title="Create your account" subtitle="It takes less than a minute.">
+            <Stack component="form" onSubmit={submit} spacing={2.5} noValidate>
+                {failure && <Alert severity="error">{failure}</Alert>}
+                <TextField label="Full name" autoFocus autoComplete="name" {...field('name')} />
+                <TextField label="Email" type="email" autoComplete="email" {...field('email')} />
+                <PasswordField label="Password" autoComplete="new-password" {...field('password')}
+                               helperText={errors.password ?? 'At least 8 characters'} />
+                <PasswordField label="Confirm password" autoComplete="new-password" {...field('password_confirmation')} />
+                <Button type="submit" variant="contained" size="large" disabled={busy} fullWidth>
+                    {busy ? 'Creating account…' : 'Create account'}
+                </Button>
+            </Stack>
+            <Typography color="text.secondary" sx={{ mt: 4, textAlign: 'center' }}>
+                Already have an account? <Link component={RouterLink} to="/login" sx={{ fontWeight: 600 }}>Log in</Link>
+            </Typography>
+        </AuthLayout>
     );
 }
