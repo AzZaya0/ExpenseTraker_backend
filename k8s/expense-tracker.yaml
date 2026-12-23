@@ -1,0 +1,121 @@
+# Expense Tracker on Azure Kubernetes Service: MySQL, the Laravel API and the React client.
+# Passwords are not in this file. deploy.sh creates them as a Kubernetes secret.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: mysql-data }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 4Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: mysql }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: mysql } }
+  template:
+    metadata: { labels: { app: mysql } }
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.0
+          args: ["--ignore-db-dir=lost+found"]
+          env:
+            - { name: MYSQL_DATABASE, value: expense_tracker }
+            - { name: MYSQL_USER, value: expense }
+            - { name: MYSQL_PASSWORD, valueFrom: { secretKeyRef: { name: expense-tracker-secrets, key: DB_PASSWORD } } }
+            - { name: MYSQL_RANDOM_ROOT_PASSWORD, value: "yes" }
+          ports: [{ containerPort: 3306 }]
+          volumeMounts: [{ name: data, mountPath: /var/lib/mysql }]
+          resources:
+            requests: { cpu: 100m, memory: 512Mi }
+            limits: { memory: 1Gi }
+          readinessProbe: { tcpSocket: { port: 3306 }, periodSeconds: 10 }
+      volumes:
+        - { name: data, persistentVolumeClaim: { claimName: mysql-data } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: mysql }
+spec:
+  selector: { app: mysql }
+  ports: [{ port: 3306 }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: expense-tracker-config }
+data:
+  APP_NAME: Expense Tracker
+  APP_ENV: production
+  APP_DEBUG: "false"
+  DB_CONNECTION: mysql
+  DB_HOST: mysql
+  DB_PORT: "3306"
+  DB_DATABASE: expense_tracker
+  DB_USERNAME: expense
+  LOG_CHANNEL: stderr
+  LOG_LEVEL: info
+  SESSION_DRIVER: array
+  CACHE_STORE: database
+  QUEUE_CONNECTION: sync
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: expense-tracker-api }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: expense-tracker-api } }
+  template:
+    metadata: { labels: { app: expense-tracker-api } }
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/azzaya0/expense-tracker-api:latest
+          imagePullPolicy: Always
+          ports: [{ containerPort: 80 }]
+          envFrom:
+            - configMapRef: { name: expense-tracker-config }
+            - secretRef: { name: expense-tracker-secrets }
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { cpu: "1", memory: 512Mi }
+          startupProbe: { httpGet: { path: /up, port: 80 }, periodSeconds: 5, failureThreshold: 60 }
+          readinessProbe: { httpGet: { path: /up, port: 80 }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /up, port: 80 }, periodSeconds: 20 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: expense-tracker-api }
+spec:
+  selector: { app: expense-tracker-api }
+  ports: [{ port: 80 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: expense-tracker-client }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: expense-tracker-client } }
+  template:
+    metadata: { labels: { app: expense-tracker-client } }
+    spec:
+      containers:
+        - name: client
+          image: ghcr.io/azzaya0/expense-tracker-client:latest
+          imagePullPolicy: Always
+          ports: [{ containerPort: 80 }]
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          readinessProbe: { httpGet: { path: /, port: 80 }, periodSeconds: 10 }
+---
+# The only part with a public address
+apiVersion: v1
+kind: Service
+metadata: { name: expense-tracker-client }
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  selector: { app: expense-tracker-client }
+  ports: [{ port: 80 }]
