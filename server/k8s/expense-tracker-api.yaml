@@ -1,0 +1,98 @@
+# Expense Tracker API on Kubernetes (written for Azure Kubernetes Service).
+#
+# One pod only: SQLite lives on a single Azure disk that one node can mount at a time,
+# so replicas must stay at 1 and updates use the Recreate strategy.
+#
+# The APP_KEY secret is created separately, not stored in this file:
+#   kubectl create secret generic expense-tracker-api-secrets --from-literal=APP_KEY=base64:...
+# The image placeholder IMAGE is replaced at deploy time with the registry image.
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: expense-tracker-data
+spec:
+  accessModes: [ReadWriteOnce]
+  # No storageClassName: uses the cluster's default (Azure disk on AKS, local-path on k3s)
+  resources:
+    requests:
+      storage: 4Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: expense-tracker-api-config
+data:
+  APP_NAME: Expense Tracker
+  APP_ENV: production
+  APP_DEBUG: "false"
+  APP_URL: http://localhost
+  # Browser origins allowed to call the API (CORS), comma separated
+  FRONTEND_URL: http://localhost:5173,http://127.0.0.1:5173
+  DB_CONNECTION: sqlite
+  DB_DATABASE: /data/database.sqlite
+  LOG_CHANNEL: stderr
+  LOG_LEVEL: info
+  SESSION_DRIVER: array
+  CACHE_STORE: file
+  QUEUE_CONNECTION: sync
+  # Create the demo account (demo@example.com / password) the first time the database is set up
+  SEED_DEMO: "true"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: expense-tracker-api
+  labels: { app: expense-tracker-api }
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: { app: expense-tracker-api }
+  template:
+    metadata:
+      labels: { app: expense-tracker-api }
+    spec:
+      containers:
+        - name: api
+          image: IMAGE
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          envFrom:
+            - configMapRef: { name: expense-tracker-api-config }
+            - secretRef: { name: expense-tracker-api-secrets }
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { cpu: "1", memory: 512Mi }
+          # Laravel's built-in health check route
+          startupProbe:
+            httpGet: { path: /up, port: 80 }
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: { path: /up, port: 80 }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /up, port: 80 }
+            periodSeconds: 20
+            failureThreshold: 3
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: expense-tracker-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: expense-tracker-api
+spec:
+  type: LoadBalancer
+  selector: { app: expense-tracker-api }
+  ports:
+    - port: 80
+      targetPort: 80
