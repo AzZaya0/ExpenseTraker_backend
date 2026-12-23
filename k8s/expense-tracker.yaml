@@ -20,14 +20,13 @@ spec:
       containers:
         - name: mysql
           image: mysql:8.0
-          args: ["--ignore-db-dir=lost+found"]
           env:
             - { name: MYSQL_DATABASE, value: expense_tracker }
             - { name: MYSQL_USER, value: expense }
             - { name: MYSQL_PASSWORD, valueFrom: { secretKeyRef: { name: expense-tracker-secrets, key: DB_PASSWORD } } }
             - { name: MYSQL_RANDOM_ROOT_PASSWORD, value: "yes" }
           ports: [{ containerPort: 3306 }]
-          volumeMounts: [{ name: data, mountPath: /var/lib/mysql }]
+          volumeMounts: [{ name: data, mountPath: /var/lib/mysql, subPath: mysql }]
           resources:
             requests: { cpu: 100m, memory: 512Mi }
             limits: { memory: 1Gi }
